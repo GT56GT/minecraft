@@ -62,9 +62,10 @@ Copy the secret. It goes into the Render environment variable `PLAYIT_SECRET_KEY
 
 ### 4. Install Paper and crossplay
 
-1. In McPanel: **New server** → type **Paper** → newest version shown (e.g. `26.3`) → name → memory `2048` (or `2560` on the 4 GB plan) → leave port blank (`25565`) → accept the Minecraft EULA → create.
+1. In McPanel: **New server** → type **Paper** → version **26.3** (Geyser 2.12.2 supports Java 26.3; Paper 26.4.x crashes Geyser with `ClassNotFoundException: net.minecraft.commands.synchronization.ArgumentTypeInfos`) → name → memory `2048`–`2560` → leave port blank (`25565`) → accept the Minecraft EULA → create.
 2. Wait for the download/install task to finish. Do **not** start it yet if you want to finish configuration first.
-3. Open the server → **Plugins** → **Bedrock players** → **Install**. McPanel downloads the latest Geyser-Spigot and Floodgate-Spigot jars and assigns Bedrock port `19132`.
+3. Open the server → **Plugins** → search **ViaVersion** → **Install**. It lets Java 26.4.x clients connect to the 26.3 server while Geyser catches up.
+4. Open **Plugins** → **Bedrock players** → **Install**. McPanel downloads the latest Geyser-Spigot and Floodgate-Spigot jars and assigns Bedrock port `19132`.
 4. Open **Files** → `server.properties`, and set:
    ```properties
    enforce-secure-profile=false
@@ -142,6 +143,9 @@ Both land in the same Paper world, with shared chat, inventories, builds and mob
 |---|---|
 | `PLAYIT_SECRET_KEY is not set` in Render logs | Add the playit agent secret to the Render service's Environment and redeploy. |
 | playit dashboard shows the agent offline | Re-check `PLAYIT_SECRET_KEY`; check Render logs for `playitd error`. |
+| Geyser fails to enable with `ClassNotFoundException: net.minecraft.commands.synchronization.ArgumentTypeInfos` | Use Paper 26.3 (Geyser's supported Java version) and add ViaVersion for 26.4.x Java clients. |
+| Geyser logs `Could not register with the external signaling service ... (403 registration_disabled)` | The value in `GEYSER_BEDROCK_SIGNALING_NXS_TOKEN` is an agent secret or wrong key, not the NetherNet tunnel token. Copy the token from the tunnel's **Configuration help → Geyser** tab. |
+| playitd logs `InvalidAgentKey` / `The configured playit secret is no longer valid` | `PLAYIT_SECRET_KEY` is revoked or not an agent secret. Generate a fresh Docker agent key in the playit wizard and update the Render env var. |
 | Console never prints `Registered with the external signaling service` | Confirm `GEYSER_BEDROCK_SIGNALING_NXS_TOKEN` is set in Render and the server was restarted after adding it. Confirm env vars from `render.yaml` exist. Update Geyser from the Plugins tab. |
 | Bedrock gets a "Door" error / cannot connect | Tunnel type must be **Minecraft Bedrock (NetherNet)**, local port `19132`, client using the NetherNet hostname with port `19132`, Geyser transport `nethernet`. |
 | Bedrock joins but cannot chat | Set `enforce-secure-profile=false` in `server.properties` and restart the server. |

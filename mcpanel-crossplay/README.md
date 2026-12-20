@@ -39,9 +39,16 @@ The image is `linux/amd64` (both binaries are x86-64).
 
 ### 1. Get a playit agent secret
 
-Sign in at playit.gg and generate a Docker agent secret:
+Sign in at playit.gg and either:
 
-`https://playit.gg/account/setup/wizard/new-account/docker/docker-name`
+- **Link an existing third-party app flow:** playit.gg → **Agents** → **Link an app** → copy the 8-character code; submit it once with the agent's link API:
+  ```sh
+  curl -sS -X POST https://api.playit.gg/v1/agents/link/submit \
+    -H 'Content-Type: application/json' \
+    -d '{"code":"XXXXXXXX","agent_details":{"variant_id":"308943e8-faef-4835-a2ba-270351f72aa3","version_major":2,"version_minor":1,"version_patch":1},"platform":"linux"}'
+  ```
+  Approve the pending request in playit.gg → **Agents**. The response's `agent_secret_key` is the value for `PLAYIT_SECRET_KEY`. (This flow is in playit-agent PR #243, not yet in the v2.1.1 UI.)
+- **Or** generate a Docker agent secret at `https://playit.gg/account/setup/wizard/new-account/docker/docker-name`.
 
 Copy the secret. It goes into the Render environment variable `PLAYIT_SECRET_KEY`. Do not commit it.
 
@@ -71,7 +78,7 @@ Copy the secret. It goes into the Render environment variable `PLAYIT_SECRET_KEY
    enforce-secure-profile=false
    ```
    Save. This lets Bedrock players chat. Keep `online-mode=true`; Floodgate handles Bedrock logins.
-5. Open **Settings** → enable **Start with the panel** (`autoStart`). Also set **Address players use** (`joinAddress`) to the Java tunnel address from step 5 below, once you have it.
+5. Open **Settings** → enable **Start with the panel** (`autoStart`). Leave **Address players use** (`joinAddress`) **blank** when the Java and Bedrock tunnels have different hostnames — setting it makes McPanel pass `GEYSER_BEDROCK_SIGNALING_ADVERTISE_ADDRESSES` with the Java host, which breaks Geyser's NetherNet advertising.
 
 Geyser settings come from environment variables in `render.yaml`, which McPanel's child Java process inherits. You do not need to edit `config.yml`:
 
@@ -94,8 +101,8 @@ The agent is already online in your playit account after step 2. Go to playit.gg
 
 1. Type: **Minecraft Java**
 2. Local IP: `127.0.0.1`, local port: `25565`
-3. Finish. Copy the public address shown, for example `something.gl.at.ply.gg:12345` or `something.playit.gg`.
-4. In McPanel → server **Settings** → **Address players use**, paste that exact address (include `:port` if one is shown) and save.
+3. Finish and approve the tunnel if playit marks it "Waiting for approval" (agent-key tunnels start pending until the account owner clicks **Review → Approve**).
+4. Copy the public address shown, e.g. `something.tun.ply.gg` (playit publishes a `_minecraft._tcp` SRV record pointing at the assigned port, so Java players can enter the hostname with no port; `host:port` also works). Leave McPanel's **Address players use** blank when the Bedrock tunnel uses a different hostname.
 
 **Tunnel 2 — Bedrock / mobile players**
 
@@ -129,7 +136,7 @@ Both land in the same Paper world, with shared chat, inventories, builds and mob
 
 ## Panel notes
 
-- **Bedrock address line in McPanel:** McPanel assumes Java and Bedrock share one hostname and only differ by port (`25565` vs `19132`). playit gives the two tunnels different hostnames. Setting `joinAddress` makes the panel's Java address correct; ignore the auto-derived Bedrock line and give Bedrock players the NetherNet tunnel hostname + `19132`.
+- **Bedrock address line in McPanel:** McPanel assumes Java and Bedrock share one hostname and only differ by port (`25565` vs `19132`); playit gives the two tunnels different hostnames (`something.tun.ply.gg` vs `something-else.tun.ply.gg`). Keep **Address players use** blank so the panel's Bedrock hostname line is the only wrong one; ignore it and give Bedrock players the NetherNet tunnel hostname + `19132`. (Setting `joinAddress` makes the panel's Java line right but makes Geyser advertise the wrong host over NetherNet, so don't.)
 - **Whitelist:** If you turn the whitelist on, add Bedrock players from the server console with `fwhitelist add <BedrockGamertag>` (no leading dot). Java players use `/whitelist add <name>` or the Players tab.
 - **Bedrock operators:** use `/op .<Gamertag>` in the console.
 - **Backups:** McPanel's Backups tab handles manual/scheduled backups on the `/data` disk. Render also snapshots the disk daily with 7-day retention.

@@ -1,0 +1,37 @@
+# Render Blueprint: McPanel + playitd + Paper/Geyser/Floodgate crossplay.
+# Deploy from the repo root with Blueprint Path: mcpanel-crossplay/render.yaml.
+
+services:
+  - type: web
+    name: mcpanel-crossplay
+    runtime: docker
+    region: oregon
+    plan: 2c-4g
+    rootDir: mcpanel-crossplay
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /favicon.ico
+    envVars:
+      - key: MCPANEL_DATA
+        value: /data
+      # Generate at https://playit.gg/account/setup/wizard/new-account/docker/docker-name
+      - key: PLAYIT_SECRET_KEY
+        sync: false
+      # Geyser NetherNet over playit's NXS signaling service.
+      # These apply to every Java server process McPanel starts.
+      - key: GEYSER_BEDROCK_TRANSPORT
+        value: nethernet
+      - key: GEYSER_BEDROCK_SIGNALING_MODE
+        value: nxs
+      - key: GEYSER_BEDROCK_SIGNALING_NXS_ENDPOINT
+        value: https://nethernet.playit.gg
+      - key: GEYSER_BEDROCK_SIGNALING_STUN_DISCOVERY
+        value: "false"
+      - key: GEYSER_JAVA_AUTH_TYPE
+        value: floodgate
+      # Add GEYSER_BEDROCK_SIGNALING_NXS_TOKEN in the Render dashboard after
+      # creating the Minecraft Bedrock (NetherNet) tunnel in playit.gg.
+    disk:
+      name: mcpanel-data
+      mountPath: /data
+      sizeGB: 20

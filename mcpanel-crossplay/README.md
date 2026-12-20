@@ -1,0 +1,160 @@
+# McPanel crossplay on Render — PC Java + mobile/console/Windows Bedrock
+
+One Render **web service** runs:
+
+- **McPanel v1.3.0** — web control panel on Render's HTTPS `$PORT` (console, files, TPS/RAM charts, players, backups, schedules, 2FA)
+- **playitd v2.1.1** — outbound tunnels (no Render inbound TCP/UDP needed)
+- **Paper** — one Java world, installed and managed from the panel
+- **Geyser + Floodgate** — installed from the panel's Plugins tab, so Bedrock players join the same Paper world without a Java account
+
+Players connect through two playit tunnels on the same agent:
+
+| Players | playit tunnel | Local target | Client entry |
+|---|---|---|---|
+| PC Java Edition | **Minecraft Java** | `127.0.0.1:25565` | Java tunnel address (`host` or `host:port`) |
+| iPhone, iPad, Android, Windows, console Bedrock | **Minecraft Bedrock (NetherNet)** | `127.0.0.1:19132` | NetherNet tunnel hostname + port `19132` |
+
+Render only exposes the panel's HTTPS port. Java and Bedrock traffic leaves the container through `playitd`, so there is no router port forwarding and no public game port on Render.
+
+## Cost (Render + playit, December 2026)
+
+- `2c-4g` web service: **$85/month**
+- 20 GB persistent disk at `/data`: **$5/month** (`$0.25/GB/mo`)
+- Total Render: **$90/month**
+- playit: free tier is enough for one agent and two tunnels. The **Minecraft Bedrock (NetherNet)** tunnel is marked experimental and currently free. playit Premium is optional at $3/month if a paid tunnel is needed.
+
+Smaller group option: change `plan: 2c-4g` to `plan: 1c-2g` and `sizeGB: 20` to `sizeGB: 10` in `render.yaml` (**~$27.50/month**), and set the server's memory to `1536` MB in McPanel. Fine for 2–4 players; `2c-4g` is the comfortable default.
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `Dockerfile` | Debian trixie-slim + pinned McPanel v1.3.0 + pinned playitd v2.1.1, SHA-256 verified |
+| `docker-entrypoint.sh` | Fixes Render disk ownership, drops to UID 1000, starts `playitd` then McPanel on `:$PORT`, forwards SIGTERM for a clean world save |
+| `render.yaml` | Render Blueprint: web service, `2c-4g`, 20 GB disk at `/data`, health check, Geyser env defaults |
+
+The image is `linux/amd64` (both binaries are x86-64).
+
+## Deploy
+
+### 1. Get a playit agent secret
+
+Sign in at playit.gg and generate a Docker agent secret:
+
+`https://playit.gg/account/setup/wizard/new-account/docker/docker-name`
+
+Copy the secret. It goes into the Render environment variable `PLAYIT_SECRET_KEY`. Do not commit it.
+
+### 2. Push this folder to GitHub and create the Blueprint
+
+1. Push the repo containing `mcpanel-crossplay/` to GitHub.
+2. Render Dashboard → **New** → **Blueprint** → pick the repo.
+3. Blueprint Path: `mcpanel-crossplay/render.yaml` → **Apply**.
+4. When asked for `PLAYIT_SECRET_KEY`, paste the agent secret from step 1.
+5. Wait for the deploy to go live. Render logs show `playitd started` and `mcpanel listening on :10000`.
+
+### 3. Create the panel admin
+
+1. Open `https://<service-name>.onrender.com`.
+2. Render → your service → **Logs** → copy the line:
+   `First-time setup: open the panel in your browser and enter this code: XXXXX`
+3. Enter the code, choose a username and password (8+ characters). Enable 2FA in the panel afterwards.
+
+### 4. Install Paper and crossplay
+
+1. In McPanel: **New server** → type **Paper** → newest version shown (e.g. `26.3`) → name → memory `2048` (or `2560` on the 4 GB plan) → leave port blank (`25565`) → accept the Minecraft EULA → create.
+2. Wait for the download/install task to finish. Do **not** start it yet if you want to finish configuration first.
+3. Open the server → **Plugins** → **Bedrock players** → **Install**. McPanel downloads the latest Geyser-Spigot and Floodgate-Spigot jars and assigns Bedrock port `19132`.
+4. Open **Files** → `server.properties`, and set:
+   ```properties
+   enforce-secure-profile=false
+   ```
+   Save. This lets Bedrock players chat. Keep `online-mode=true`; Floodgate handles Bedrock logins.
+5. Open **Settings** → enable **Start with the panel** (`autoStart`). Also set **Address players use** (`joinAddress`) to the Java tunnel address from step 5 below, once you have it.
+
+Geyser settings come from environment variables in `render.yaml`, which McPanel's child Java process inherits. You do not need to edit `config.yml`:
+
+| Env var | Value | Effect |
+|---|---|---|
+| `GEYSER_BEDROCK_TRANSPORT` | `nethernet` | NetherNet transport (Bedrock 26.60+) |
+| `GEYSER_BEDROCK_SIGNALING_MODE` | `nxs` | External signaling instead of a public TCP port |
+| `GEYSER_BEDROCK_SIGNALING_NXS_ENDPOINT` | `https://nethernet.playit.gg` | playit's NXS signaling service |
+| `GEYSER_BEDROCK_SIGNALING_STUN_DISCOVERY` | `false` | playit determines the public endpoint |
+| `GEYSER_JAVA_AUTH_TYPE` | `floodgate` | Bedrock players need no Java account |
+| `GEYSER_BEDROCK_SIGNALING_NXS_TOKEN` | *(added in step 6)* | Secret token for the NetherNet tunnel |
+
+McPanel supplies `GEYSER_BEDROCK_PORT=19132` when it starts the server.
+
+### 5. Create the two playit tunnels
+
+The agent is already online in your playit account after step 2. Go to playit.gg → **Tunnels** → **New tunnel**.
+
+**Tunnel 1 — Java players**
+
+1. Type: **Minecraft Java**
+2. Local IP: `127.0.0.1`, local port: `25565`
+3. Finish. Copy the public address shown, for example `something.gl.at.ply.gg:12345` or `something.playit.gg`.
+4. In McPanel → server **Settings** → **Address players use**, paste that exact address (include `:port` if one is shown) and save.
+
+**Tunnel 2 — Bedrock / mobile players**
+
+1. Type: **Minecraft Bedrock (NetherNet)** — specifically this type, not plain "Minecraft Bedrock".
+2. Tick the experimental confirmation.
+3. Local IP: `127.0.0.1`, local port: `19132`. Leave Proxy Protocol at **None**.
+4. Finish. The tunnel page shows a hostname such as `something.tun.ply.gg`. This is the Bedrock server address; players always use port **19132** with it.
+5. Click **Configuration help** → **Geyser** tab → copy. The pasted block contains the tunnel's `token` under `signaling.nxs.token`. Copy only the token value.
+
+### 6. Give Geyser the tunnel token and start the server
+
+1. Render Dashboard → your service → **Environment** → add:
+   `GEYSER_BEDROCK_SIGNALING_NXS_TOKEN` = the token from step 5.
+2. Save. Render redeploys the service. Because **Start with the panel** is on, McPanel restarts the Paper server automatically on the new container; otherwise press **Start** in McPanel.
+3. Watch the server **Console** for:
+   `Registered with the external signaling service. Players can join at https://something.tun.ply.gg:19132`
+
+If that line is missing, see Troubleshooting.
+
+## Join
+
+**PC (Minecraft Java Edition)**
+Multiplayer → Add Server → Server Address: the **Java tunnel** address from Tunnel 1.
+
+**Phone, tablet, Windows or console (Minecraft Bedrock Edition)**
+Play → Servers → Add Server →
+- Server Address: the **NetherNet tunnel hostname** from Tunnel 2 (e.g. `something.tun.ply.gg`)
+- Port: `19132`
+
+Both land in the same Paper world, with shared chat, inventories, builds and mobs. Floodgate prefixes Bedrock names with a dot (e.g. `.Alex`).
+
+## Panel notes
+
+- **Bedrock address line in McPanel:** McPanel assumes Java and Bedrock share one hostname and only differ by port (`25565` vs `19132`). playit gives the two tunnels different hostnames. Setting `joinAddress` makes the panel's Java address correct; ignore the auto-derived Bedrock line and give Bedrock players the NetherNet tunnel hostname + `19132`.
+- **Whitelist:** If you turn the whitelist on, add Bedrock players from the server console with `fwhitelist add <BedrockGamertag>` (no leading dot). Java players use `/whitelist add <name>` or the Players tab.
+- **Bedrock operators:** use `/op .<Gamertag>` in the console.
+- **Backups:** McPanel's Backups tab handles manual/scheduled backups on the `/data` disk. Render also snapshots the disk daily with 7-day retention.
+- **Updates:** Plugin/version updates can be done from McPanel's Plugins tab. Geyser updates matter because Bedrock updates often; McPanel's Plugins tab pulls the latest Geyser/Floodgate builds.
+- **Redeploys:** Disk-backed services get Render's default 30-second SIGTERM grace period (Render rejects `maxShutdownDelaySeconds` on services with a disk). The entrypoint forwards SIGTERM; McPanel stops servers and saves worlds immediately. Very large worlds can still hit the 30-second cutoff — keep backups on.
+- **Panel exposure:** the panel is public on `https://<service>.onrender.com`. Use a strong password and enable TOTP 2FA. `PLAYIT_SECRET_KEY` and `GEYSER_BEDROCK_SIGNALING_NXS_TOKEN` are secrets; keep them in Render env vars only.
+
+## Troubleshooting
+
+| Symptom | Check |
+|---|---|
+| `PLAYIT_SECRET_KEY is not set` in Render logs | Add the playit agent secret to the Render service's Environment and redeploy. |
+| playit dashboard shows the agent offline | Re-check `PLAYIT_SECRET_KEY`; check Render logs for `playitd error`. |
+| Console never prints `Registered with the external signaling service` | Confirm `GEYSER_BEDROCK_SIGNALING_NXS_TOKEN` is set in Render and the server was restarted after adding it. Confirm env vars from `render.yaml` exist. Update Geyser from the Plugins tab. |
+| Bedrock gets a "Door" error / cannot connect | Tunnel type must be **Minecraft Bedrock (NetherNet)**, local port `19132`, client using the NetherNet hostname with port `19132`, Geyser transport `nethernet`. |
+| Bedrock joins but cannot chat | Set `enforce-secure-profile=false` in `server.properties` and restart the server. |
+| Bedrock player is told they are not whitelisted | Run `fwhitelist add <BedrockGamertag>` in the console, or turn the whitelist off in McPanel. |
+| Java cannot connect | Use the exact Java tunnel address, including its port if playit shows one. Confirm the Paper server is running and tunnel's local target is `127.0.0.1:25565`. |
+| Panel moves slowly or the JVM is OOM-killed | Lower the server's memory to `2048` MB or move to `2c-4g`/`2c-8g`. |
+
+## Sources
+
+- McPanel v1.3.0: https://github.com/Revise0592/McPanel (NetherNet `GEYSER_*` env handling in `internal/mc/instance.go`; Geyser/Floodgate install in `internal/geyser/geyser.go`)
+- playit agent v2.1.1: https://github.com/playit-cloud/playit-agent/releases/tag/v2.1.1
+- playit Geyser guide: https://playit.gg/support/use-geyser-with-playit/
+- playit NetherNet / NXS notes: https://github.com/playit-cloud/playit-agent/releases/tag/v1.2.0
+- Geyser setup (NetherNet): https://geysermc.org/wiki/geyser/setup/
+- Geyser 2.12.2 config/env overrides: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/configuration/EnvironmentOverrides.java
+- Render Blueprint spec (disk ownership, `maxShutdownDelaySeconds`, plans): https://render.com/docs/blueprint-spec and https://render.com/docs/disks

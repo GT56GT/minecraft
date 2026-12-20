@@ -1,0 +1,51 @@
+# Render Blueprint - Java Edition server behind a playit.gg outbound tunnel.
+# Deploy: Render Dashboard -> New -> Blueprint -> Blueprint Path java-playit/render.yaml
+services:
+  - type: worker
+    name: mc-java
+    runtime: docker
+    plan: 1c-2g                    # $25/mo. For a 2-player test: 0.5c-512mb ($7/mo) + MEMORY 320M.
+    region: oregon
+    rootDir: java-playit
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    autoDeployTrigger: commit
+
+    # Paid plans only. Disables zero-downtime deploys and caps the service at 1 instance.
+    disk:
+      name: mc-data
+      mountPath: /data
+      sizeGB: 4                    # $1/mo
+
+    envVars:
+      - key: EULA
+        value: "TRUE"
+      - key: TYPE
+        value: PAPER
+      - key: VERSION
+        value: LATEST
+      # Max Java heap. Container RAM is 2 GB on 1c-2g, leaving headroom for metaspace/JVM/OS.
+      - key: MEMORY
+        value: 1536M
+      - key: ONLINE_MODE
+        value: "true"
+      - key: ENABLE_RCON
+        value: "false"
+      - key: USE_AIKAR_FLAGS
+        value: "true"
+      - key: VIEW_DISTANCE
+        value: "8"
+      - key: SIMULATION_DISTANCE
+        value: "6"
+      - key: MAX_PLAYERS
+        value: "10"
+      - key: MOTD
+        value: "Minecraft on Render"
+      # itzg downloads each URL into /data/plugins on boot.
+      # playit plugin opens an outbound tunnel and auto-creates the Java tunnel after claim.
+      - key: PLUGINS
+        value: |
+          https://github.com/playit-cloud/playit-minecraft-plugin/releases/download/v1.1.2/playit-minecraft-plugin.jar
+      # Trust Render's proxy is irrelevant here (no inbound), keep RCON/query off.
+      - key: ENABLE_QUERY
+        value: "false"

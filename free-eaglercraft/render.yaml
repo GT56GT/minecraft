@@ -1,0 +1,71 @@
+# Render Blueprint - free Eaglercraft server (browser client over WSS).
+# Deploy: Render Dashboard -> New -> Blueprint -> Blueprint Path free-eaglercraft/render.yaml
+services:
+  - type: web
+    name: mc-eaglercraft   # public URL: wss://mc-eaglercraft.onrender.com
+    runtime: docker
+    plan: free
+    region: oregon
+    rootDir: free-eaglercraft
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    numInstances: 1
+    autoDeployTrigger: commit
+    # No disk on Free: /data is wiped on spin-down, restart, or redeploy.
+
+    envVars:
+      - key: EULA
+        value: "TRUE"
+      - key: TYPE
+        value: PAPER
+      - key: VERSION
+        value: "1.12.2"
+      - key: PAPER_BUILD
+        value: "1620"
+      - key: PAPER_CHANNEL
+        value: default
+      # Reduced-memory profile that fits in Render Free's 512 MB.
+      - key: MEMORY
+        value: 256M
+      - key: INIT_MEMORY
+        value: 128M
+      - key: MAX_MEMORY
+        value: 256M
+      - key: JVM_OPTS
+        value: "-XX:+UseSerialGC -XX:ActiveProcessorCount=1 -Xss192k -XX:MaxMetaspaceSize=96M -XX:MaxDirectMemorySize=48M -XX:ReservedCodeCacheSize=12M"
+      - key: MALLOC_ARENA_MAX
+        value: "1"
+      - key: CLEAN_SERVER_LIBRARIES
+        value: "false"
+      - key: ONLINE_MODE
+        value: "false"          # Eaglercraft clients are not Mojang-authenticated; LoginSecurity handles /register /login
+      - key: ENABLE_RCON
+        value: "false"
+      - key: ENABLE_AUTOPAUSE
+        value: "false"
+      - key: ENABLE_AUTOSTOP
+        value: "false"
+      - key: USE_AIKAR_FLAGS
+        value: "false"
+      - key: MODE
+        value: survival
+      - key: DIFFICULTY
+        value: normal
+      - key: PVP
+        value: "true"
+      - key: MAX_PLAYERS
+        value: "8"
+      - key: VIEW_DISTANCE
+        value: "4"
+      - key: SPAWN_PROTECTION
+        value: "0"
+      - key: ALLOW_FLIGHT
+        value: "true"
+      - key: ENABLE_COMMAND_BLOCK
+        value: "true"
+      - key: MOTD
+        value: "Eaglercraft on Render"
+      - key: PLUGINS
+        value: |
+          https://github.com/lax1dude/eaglerxserver/releases/download/v1.1.1/EaglerXServer.jar
+          https://github.com/lenis0012/LoginSecurity/releases/download/v3.3.1/LoginSecurity-Spigot-3.3.1.jar

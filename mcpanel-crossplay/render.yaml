@@ -6,7 +6,7 @@ services:
     name: mcpanel-crossplay
     runtime: docker
     region: oregon
-    plan: 2c-4g
+    plan: 12c-24g
     rootDir: mcpanel-crossplay
     dockerfilePath: ./Dockerfile
     dockerContext: .
